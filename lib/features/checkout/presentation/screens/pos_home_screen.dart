@@ -3,6 +3,8 @@ import 'package:pvm/core/constants/app_constants.dart';
 import 'package:pvm/core/theme/app_theme.dart';
 import 'package:pvm/core/utils/formatters.dart';
 import 'package:pvm/core/utils/responsive.dart';
+import 'package:pvm/features/cash_register/presentation/widgets/close_shift_dialog.dart';
+import 'package:pvm/features/cash_register/presentation/widgets/expense_dialog.dart';
 import 'package:pvm/features/auth/presentation/screens/cashiers_screen.dart';
 import 'package:pvm/features/auth/presentation/widgets/profile_avatar.dart';
 import 'package:pvm/features/cash_register/domain/entities/shift.dart';
@@ -21,11 +23,19 @@ import 'package:pvm/features/checkout/services/ticket_pdf_service.dart';
 import 'package:pvm/shared/services/file_export_service.dart';
 import 'package:uuid/uuid.dart';
 
+
 class PosHomeScreen extends StatefulWidget {
-  const PosHomeScreen({super.key, required this.shift});
+  const PosHomeScreen({
+    super.key,
+    required this.shift,
+    required this.onShiftClosed,
+  });
 
   // Turno abierto: define quién atiende y con cuánto abrió.
   final Shift shift;
+
+  // Se llama cuando el turno se cierra, para volver a elegir perfil y PIN.
+  final VoidCallback onShiftClosed;
 
   @override
   State<PosHomeScreen> createState() => _PosHomeScreenState();
@@ -299,6 +309,34 @@ class _PosHomeScreenState extends State<PosHomeScreen> {
       ..showSnackBar(SnackBar(content: Text(message)));
   }
 
+  Future<void> _openExpenseDialog() async {
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (context) => ExpenseDialog(shift: widget.shift),
+    );
+    if (saved == true) _showSnackBar('Gasto registrado.');
+  }
+
+  Future<void> _openCloseShift() async {
+    // Para no perder ventas por accidente, no se cierra con productos sin cobrar.
+    if (_tickets.any((ticket) => ticket.items.isNotEmpty)) {
+      _showSnackBar(
+        'Cobra o elimina los tickets con productos antes de cerrar el turno.',
+      );
+      return;
+    }
+
+    final closed = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => CloseShiftDialog(shift: widget.shift),
+    );
+    if (closed != true || !mounted) return;
+
+    await _localDatasource.clearTickets(widget.shift.id);
+    widget.onShiftClosed();
+  }
+
   List<PosAction> _buildActions(BuildContext context) {
     return List.generate(6, (index) {
       if (index == 0 && widget.shift.profile.isAdmin) {
@@ -322,6 +360,12 @@ class _PosHomeScreenState extends State<PosHomeScreen> {
             ),
           ),
         );
+      }
+      if (index == 2) {
+        return PosAction(label: 'Gasto rápido', onPressed: _openExpenseDialog);
+      }
+      if (index == 3) {
+        return PosAction(label: 'Corte de caja', onPressed: _openCloseShift);
       }
       return PosAction(label: 'Botón ${index + 1}', onPressed: () {});
     });

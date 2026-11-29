@@ -45,4 +45,11 @@ class CartLocalDatasource {
     await prefs.setString(_ticketsKey(shiftId), encoded);
     await prefs.setInt(_activeIndexKey(shiftId), activeIndex);
   }
+
+    // Se usa al cerrar el turno: ya no hay tickets pendientes que restaurar.
+  Future<void> clearTickets(String shiftId) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_ticketsKey(shiftId));
+    await prefs.remove(_activeIndexKey(shiftId));
+  }
 }

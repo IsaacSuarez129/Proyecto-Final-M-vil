@@ -110,7 +110,7 @@ class _SessionGateState extends State<_SessionGate> {
         final shift = state.shift;
         if (shift == null) return ShiftStartScreen(onShiftOpened: _reload);
 
-        return PosHomeScreen(shift: shift);
+        return PosHomeScreen(shift: shift, onShiftClosed: _reload);
       },
     );
   }

@@ -22,7 +22,10 @@ void main() {
     );
 
     await tester.pumpWidget(
-      MaterialApp(theme: AppTheme.light, home: PosHomeScreen(shift: shift)),
+            MaterialApp(
+        theme: AppTheme.light,
+        home: PosHomeScreen(shift: shift, onShiftClosed: () {}),
+      ),
     );
 
     expect(find.text('Cajeros'), findsOneWidget);
