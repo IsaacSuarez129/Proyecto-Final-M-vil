@@ -5,7 +5,11 @@ import 'package:pvm/core/utils/formatters.dart';
 import 'package:pvm/core/widgets/numeric_keypad.dart';
 import 'package:pvm/features/cash_register/data/repositories/shift_repository.dart';
 import 'package:pvm/features/cash_register/domain/entities/shift.dart';
+import 'package:pvm/features/cash_register/domain/entities/shift_report.dart';
 import 'package:pvm/features/cash_register/domain/entities/shift_summary.dart';
+import 'package:pvm/features/cash_register/services/shift_csv_service.dart';
+import 'package:pvm/features/cash_register/services/shift_pdf_service.dart';
+import 'package:pvm/shared/services/file_export_service.dart';
 
 class CloseShiftDialog extends StatefulWidget {
   const CloseShiftDialog({super.key, required this.shift});
@@ -18,6 +22,9 @@ class CloseShiftDialog extends StatefulWidget {
 
 class _CloseShiftDialogState extends State<CloseShiftDialog> {
   final _repository = const ShiftRepository();
+  final _pdfService = const ShiftPdfService();
+  final _csvService = const ShiftCsvService();
+  final _exportService = const FileExportService();
 
   ShiftSummary? _summary;
   bool _isLoading = true;
@@ -29,6 +36,11 @@ class _CloseShiftDialogState extends State<CloseShiftDialog> {
 
   // Cuando no es null, el turno ya quedó cerrado y se muestra este texto.
   String? _closedText;
+
+  // Datos del corte ya cerrado, para poder exportarlo.
+  ShiftReport? _report;
+  bool _isExporting = false;
+  String? _exportError;
 
   @override
   void initState() {
@@ -148,6 +160,13 @@ class _CloseShiftDialogState extends State<CloseShiftDialog> {
       setState(() {
         _isClosing = false;
         _closedText = text;
+        _report = ShiftReport(
+          cashierName: widget.shift.profile.name,
+          openedAt: widget.shift.openedAt,
+          closedAt: closedAt,
+          summary: summary,
+          countedCents: countedCents,
+        );
       });
     } on AppException catch (e) {
       if (!mounted) return;
@@ -161,6 +180,39 @@ class _CloseShiftDialogState extends State<CloseShiftDialog> {
         _isClosing = false;
         _errorMessage = 'No se pudo cerrar el turno. Verifica tu conexión.';
       });
+    }
+  }
+
+  // Genera el PDF o el CSV del corte y abre el menú de compartir.
+  Future<void> _export({required bool asPdf}) async {
+    final report = _report;
+    if (report == null || _isExporting) return;
+
+    setState(() {
+      _isExporting = true;
+      _exportError = null;
+    });
+
+    try {
+      if (asPdf) {
+        await _exportService.saveAndShareFile(
+          bytes: await _pdfService.generatePdf(report),
+          fileName: '${report.fileBaseName}.pdf',
+          mimeType: 'application/pdf',
+        );
+      } else {
+        await _exportService.saveAndShareFile(
+          bytes: _csvService.generateCsv(report),
+          fileName: '${report.fileBaseName}.csv',
+          mimeType: 'text/csv',
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() => _exportError = 'No se pudo exportar el corte.');
+      }
+    } finally {
+      if (mounted) setState(() => _isExporting = false);
     }
   }
 
@@ -334,12 +386,16 @@ class _CloseShiftDialogState extends State<CloseShiftDialog> {
           ),
         ],
         const SizedBox(height: 10),
-        if (expandKeypad) Expanded(child: keypad) else SizedBox(height: 280, child: keypad),
+        if (expandKeypad)
+          Expanded(child: keypad)
+        else
+          SizedBox(height: 280, child: keypad),
         const SizedBox(height: 12),
         SizedBox(
           height: 56,
           child: FilledButton(
-            onPressed: (_counted.isEmpty || _isClosing) ? null : _confirmAndClose,
+            onPressed:
+                (_counted.isEmpty || _isClosing) ? null : _confirmAndClose,
             child: _isClosing
                 ? const SizedBox(
                     width: 22,
@@ -353,7 +409,12 @@ class _CloseShiftDialogState extends State<CloseShiftDialog> {
     );
   }
 
+  // Vista que aparece cuando el turno ya se cerró: texto del corte,
+  // botones para exportarlo y botón "Listo".
   Widget _buildClosedView(String text) {
+    final scheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -365,9 +426,9 @@ class _CloseShiftDialogState extends State<CloseShiftDialog> {
             Expanded(
               child: Text(
                 'Turno cerrado',
-                style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                      fontWeight: FontWeight.w700,
-                    ),
+                style: textTheme.titleLarge?.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
               ),
             ),
           ],
@@ -390,6 +451,45 @@ class _CloseShiftDialogState extends State<CloseShiftDialog> {
           ),
         ),
         const SizedBox(height: 16),
+        Text(
+          'Exportar corte',
+          style: textTheme.bodyLarge?.copyWith(color: PosColors.fieldLabel),
+        ),
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            Expanded(
+              child: SizedBox(
+                height: 52,
+                child: FilledButton.tonalIcon(
+                  onPressed: _isExporting ? null : () => _export(asPdf: true),
+                  icon: const Icon(Icons.picture_as_pdf),
+                  label: const Text('PDF'),
+                ),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: SizedBox(
+                height: 52,
+                child: FilledButton.tonalIcon(
+                  onPressed: _isExporting ? null : () => _export(asPdf: false),
+                  icon: const Icon(Icons.table_chart_outlined),
+                  label: const Text('CSV'),
+                ),
+              ),
+            ),
+          ],
+        ),
+        if (_exportError != null) ...[
+          const SizedBox(height: 8),
+          Text(
+            _exportError!,
+            textAlign: TextAlign.center,
+            style: TextStyle(color: scheme.error),
+          ),
+        ],
+        const SizedBox(height: 12),
         SizedBox(
           height: 56,
           child: FilledButton(
@@ -423,7 +523,10 @@ class _SummaryPanel extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           _summaryRow('Saldo inicial', _money(summary.openingCents)),
-          _summaryRow('Ventas (${summary.salesCount})', _money(summary.salesCents)),
+          _summaryRow(
+            'Ventas (${summary.salesCount})',
+            _money(summary.salesCents),
+          ),
           _summaryRow(
             'Gastos (${summary.expenses.length})',
             '- ${_money(summary.expensesCents)}',
@@ -442,7 +545,11 @@ class _SummaryPanel extends StatelessWidget {
             ),
             const SizedBox(height: 6),
             for (final expense in summary.expenses)
-              _summaryRow(expense.concept, _money(expense.amountCents), small: true),
+              _summaryRow(
+                expense.concept,
+                _money(expense.amountCents),
+                small: true,
+              ),
           ],
         ],
       ),
