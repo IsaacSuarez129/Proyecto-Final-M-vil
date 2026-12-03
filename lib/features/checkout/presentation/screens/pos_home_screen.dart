@@ -10,6 +10,7 @@ import 'package:pvm/features/auth/presentation/widgets/profile_avatar.dart';
 import 'package:pvm/features/cash_register/domain/entities/shift.dart';
 import 'package:pvm/features/catalog/domain/entities/product.dart';
 import 'package:pvm/features/catalog/presentation/widgets/catalog_dialog.dart';
+import 'package:pvm/features/dashboard/presentation/screens/dashboard_screen.dart';
 import 'package:pvm/features/checkout/data/datasources/cart_local_datasource.dart';
 import 'package:pvm/features/checkout/data/repositories/sale_repository.dart';
 import 'package:pvm/features/checkout/domain/entities/cart_item.dart';
@@ -366,6 +367,16 @@ class _PosHomeScreenState extends State<PosHomeScreen> {
       }
       if (index == 3) {
         return PosAction(label: 'Corte de caja', onPressed: _openCloseShift);
+      }
+      if (index == 4 && widget.shift.profile.isAdmin) {
+        return PosAction(
+          label: 'Estadísticas',
+          onPressed: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(
+              builder: (context) => const DashboardScreen(),
+            ),
+          ),
+        );
       }
       return PosAction(label: 'Botón ${index + 1}', onPressed: () {});
     });
